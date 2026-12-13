@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>RML Jobsite | GIS Monitoring Dashboard</title>
+
+  <!-- File CSS bawaan QGIS2Web: jangan dipindah dari folder aslinya. -->
+  <link rel="stylesheet" href="./resources/ol.css">
+  <link rel="stylesheet" href="./resources/fontawesome-all.min.css">
+  <link rel="stylesheet" href="./resources/photon-geocoder-autocomplete.min.css">
+  <link rel="stylesheet" href="./resources/ol-layerswitcher.css">
+  <link rel="stylesheet" href="./resources/qgis2web.css">
+
+  <!-- Library ekspor (fallback CSV/Print tetap tersedia jika CDN offline). -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    :root {
+      --bg:#0b1220; --panel:#111c2e; --panel2:#16243a; --line:#26364d;
+      --text:#e8eef7; --muted:#91a2b9; --green:#28d17c; --blue:#4da3ff;
+      --amber:#f5b942; --red:#ff6b6b; --shadow:0 12px 32px rgba(0,0,0,.22);
+    }
+    * { box-sizing:border-box; }
+    html,body { margin:0; min-height:100%; background:var(--bg); color:var(--text);
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+    body { min-height:100vh; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    .app { display:grid; grid-template-columns:238px minmax(0,1fr); min-height:100vh; }
+    .sidebar { background:#0e1929; border-right:1px solid var(--line); padding:22px 16px;
+      display:flex; flex-direction:column; gap:24px; }
+    .brand { display:flex; align-items:center; gap:11px; padding:0 8px; }
+    .brand-mark { width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+      color:#062415;background:linear-gradient(135deg,#46e69a,#13a96a);font-weight:900;font-size:18px; }
+    .brand strong { display:block; letter-spacing:.08em;font-size:13px; }
+    .brand small { color:var(--muted);font-size:10px;letter-spacing:.13em; }
+    .nav-label { color:#647891;font-size:10px;font-weight:800;letter-spacing:.14em;padding:0 10px; }
+    .nav { display:grid;gap:6px; }
+    .nav a { color:#9dafc5;text-decoration:none;padding:11px 12px;border-radius:9px;font-size:13px;
+      display:flex;gap:11px;align-items:center; }
+    .nav a.active,.nav a:hover { background:#1a2b42;color:#fff; }
+    .nav a.active { box-shadow:inset 3px 0 var(--green); }
+    .nav-icon { width:18px;text-align:center;color:var(--green); }
+    .side-foot { margin-top:auto;border:1px solid var(--line);background:#111e30;border-radius:12px;padding:13px; }
+    .side-foot small { color:var(--muted);font-size:11px;line-height:1.5;display:block; }
+    .main { min-width:0;padding:24px 26px 30px; }
+    .topbar { display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px; }
+    .eyebrow { color:var(--green);font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase; }
+    h1 { font-size:25px;line-height:1.2;margin:5px 0 0;letter-spacing:-.03em; }
+    .subtitle { color:var(--muted);font-size:12px;margin-top:7px; }
+    .top-actions { display:flex;align-items:center;gap:9px; }
+    .status { border:1px solid #225b45;background:#102d25;color:#72e6ad;border-radius:30px;
+      padding:8px 11px;font-size:11px;white-space:nowrap; }
+    .btn { background:#1a2a40;border:1px solid #31445e;color:#e8eef7;border-radius:8px;
+      padding:9px 12px;font-size:11px;font-weight:700; }
+    .btn:hover { border-color:var(--green); }
+    .btn.primary { background:var(--green);border-color:var(--green);color:#062416; }
+    .kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:16px; }
+    .card { background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow); }
+    .kpi { padding:16px;position:relative;overflow:hidden; }
+    .kpi-top { display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px; }
+    .kpi-icon { width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#1c3544;color:var(--green); }
+    .kpi-value { font-size:27px;font-weight:750;letter-spacing:-.04em;margin-top:12px; }
+    .kpi-note { color:#71849c;font-size:10px;margin-top:4px; }
+    .content-grid { display:grid;grid-template-columns:minmax(0,1.75fr) minmax(260px,.8fr);gap:14px; }
+    .panel-head { padding:15px 17px;border-bottom:1px solid var(--line);display:flex;align-items:center;
+      justify-content:space-between;gap:10px; }
+    .panel-title { font-size:13px;font-weight:750; }
+    .panel-sub { color:var(--muted);font-size:10px;margin-top:4px; }
+    .map-wrap { padding:10px; }
+    #map { width:100%;height:490px;min-height:350px;border-radius:9px;overflow:hidden;background:#17263a;position:relative; }
+    /* OpenLayers controls mengikuti tema dashboard. */
+    #map .ol-control { background:rgba(15,27,43,.78)!important;padding:3px!important; }
+    #map .ol-control button { background:#1c3544!important;color:#dce8f5!important;border-radius:5px!important; }
+    #map .ol-control button:hover { background:#287b59!important; }
+    #map .ol-attribution { color:#dce8f5!important; }
+    #map .ol-attribution a { color:#83dcb1!important; }
+    #map .ol-popup { background:#142238;color:#e8eef7;border:1px solid #31445e; }
+    #map .ol-popup:after { border-top-color:#142238; }
+    #map .ol-popup-closer { color:#fff; }
+    .map-legend { display:flex;flex-wrap:wrap;gap:14px;padding:10px 5px 2px;color:var(--muted);font-size:10px; }
+    .legend-dot { display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px; }
+    .right-col { display:grid;align-content:start;gap:14px; }
+    .layer-list { padding:8px 15px 14px;max-height:255px;overflow:auto; }
+    .layer-row { display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #203047;font-size:11px; }
+    .layer-row:last-child { border-bottom:0; }
+    .layer-row input { accent-color:var(--green); }
+    .layer-name { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .layer-count { color:var(--muted);font-size:10px; }
+    .chart-area { padding:14px 16px 17px; }
+    .chart-summary { display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-bottom:8px; }
+    #chart { width:100%;height:150px;display:block; }
+    .table-card { margin-top:14px;overflow:hidden; }
+    .table-tools { display:flex;gap:8px;align-items:center; }
+    .search { background:#0c1727;border:1px solid #2a3d56;color:var(--text);border-radius:7px;
+      padding:8px 10px;font-size:11px;min-width:180px;outline:none; }
+    .search:focus { border-color:var(--green); }
+    .table-scroll { overflow:auto;max-height:340px; }
+    table { width:100%;border-collapse:collapse;white-space:nowrap;font-size:11px; }
+    th { color:#9db0c7;background:#142238;position:sticky;top:0;text-align:left;font-weight:700; }
+    th,td { padding:11px 14px;border-bottom:1px solid #203047; }
+    td { color:#d4deeb; }
+    tbody tr:hover { background:#17283e; }
+    .empty { color:var(--muted);text-align:center;padding:24px; }
+    .footer { color:#63758d;font-size:10px;text-align:right;padding:15px 2px 0; }
+    .toast { position:fixed;right:20px;bottom:20px;background:#173b2e;border:1px solid #287b59;
+      color:#c9ffe3;padding:11px 15px;border-radius:9px;font-size:12px;box-shadow:var(--shadow);
+      opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:9999; }
+    .toast.show { opacity:1;transform:translateY(0); }
+    @media(max-width:1050px) { .app{grid-template-columns:200px minmax(0,1fr)}.content-grid{grid-template-columns:1fr}
+      .right-col{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,1fr)} }
+    @media(max-width:700px) { .app{grid-template-columns:1fr}.sidebar{padding:12px 14px;gap:12px;border-right:0;border-bottom:1px solid var(--line)}
+      .brand{padding:0}.nav-label,.side-foot{display:none}.nav{display:flex;overflow:auto}.nav a{white-space:nowrap;padding:9px}
+      .main{padding:18px 13px}.topbar{align-items:flex-start;flex-direction:column}.top-actions{width:100%;flex-wrap:wrap}
+      .kpis{gap:8px}.kpi{padding:12px}.kpi-value{font-size:23px}#map{height:390px}
+      .right-col{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column}.table-tools{width:100%;flex-wrap:wrap}
+      .search{flex:1;min-width:130px}h1{font-size:22px} }
+    @media print {
+      body{background:#fff;color:#111}.sidebar,.top-actions,.right-col,.table-tools,.footer{display:none!important}
+      .app{display:block}.main{padding:0}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
+      .kpi,.panel-head,th,td{color:#111;background:#fff}#map{height:400px}
+      .content-grid{display:block}.map-card{margin-bottom:12px}
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">R</div>
+      <div><strong>RML JOBSITE</strong><small>GIS MONITORING</small></div>
+    </div>
+    <div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav">
+        <a class="active" href="#overview"><span class="nav-icon">▦</span>Overview</a>
+        <a href="#map-panel"><span class="nav-icon">⌖</span>Peta Interaktif</a>
+        <a href="#layers-panel"><span class="nav-icon">▤</span>Layer & Filter</a>
+        <a href="#data-panel"><span class="nav-icon">▥</span>Tabel Atribut</a>
+      </nav>
+    </div>
+    <div class="side-foot">
+      <div style="font-size:11px;font-weight:700;margin-bottom:6px">DATA SOURCE</div>
+      <small>QGIS2Web · OpenLayers<br>Layer dimuat dari file lokal proyek.</small>
+    </div>
+  </aside>
+
+  <main class="main" id="overview">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">GEOSPATIAL OPERATIONS</div>
+        <h1>Jobsite Monitoring Dashboard</h1>
+        <div class="subtitle">Ringkasan spasial dan monitoring data Jobsite RML.</div>
+      </div>
+      <div class="top-actions">
+        <span class="status">● <span id="connection-label">MENUNGGU PETA</span></span>
+        <button class="btn" id="fit-map">⌖ Zoom ke data</button>
+        <button class="btn" id="fullscreen">⛶ Fullscreen</button>
+        <button class="btn primary" id="refresh">↻ Refresh data</button>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <article class="card kpi"><div class="kpi-top"><span>Total Fitur</span><span class="kpi-icon">⌖</span></div>
+        <div class="kpi-value" id="kpi-features">—</div><div class="kpi-note">Jumlah objek pada layer vektor</div></article>
+      <article class="card kpi"><div class="kpi-top"><span>Layer Aktif</span><span class="kpi-icon">▤</span></div>
+        <div class="kpi-value" id="kpi-layers">—</div><div class="kpi-note">Layer yang sedang ditampilkan</div></article>
+      <article class="card kpi"><div class="kpi-top"><span>Total Layer</span><span class="kpi-icon">▦</span></div>
+        <div class="kpi-value" id="kpi-total-layers">—</div><div class="kpi-note">Layer pada proyek peta</div></article>
+      <article class="card kpi"><div class="kpi-top"><span>Kolom Atribut</span><span class="kpi-icon">▥</span></div>
+        <div class="kpi-value" id="kpi-fields">—</div><div class="kpi-note">Kolom dari fitur yang terbaca</div></article>
+    </section>
+
+    <section class="content-grid">
+      <article class="card map-card" id="map-panel">
+        <div class="panel-head">
+          <div><div class="panel-title">Peta Sebaran Jobsite RML</div><div class="panel-sub">OpenLayers · QGIS2Web · Interaksi peta asli</div></div>
+          <span class="status" id="map-status">Memuat layer…</span>
+        </div>
+        <div class="map-wrap">
+          <div id="map">
+            <div id="popup" class="ol-popup"><a href="#" id="popup-closer" class="ol-popup-closer"></a><div id="popup-content"></div></div>
+          </div>
+          <div class="map-legend"><span><i class="legend-dot"></i>Layer vektor dari QGIS</span><span>Gunakan kontrol OpenLayers untuk zoom dan navigasi</span></div>
+        </div>
+      </article>
+
+      <div class="right-col">
+        <article class="card" id="layers-panel">
+          <div class="panel-head"><div><div class="panel-title">Filter & Kontrol Layer</div><div class="panel-sub">Aktif/nonaktifkan layer peta</div></div></div>
+          <div class="layer-list" id="layer-list"><div class="empty">Menunggu layer QGIS2Web…</div></div>
+        </article>
+        <article class="card">
+          <div class="panel-head"><div><div class="panel-title">Komposisi Data per Layer</div><div class="panel-sub">Jumlah fitur pada setiap layer vektor</div></div></div>
+          <div class="chart-area">
+            <div class="chart-summary"><span>Jumlah fitur</span><span id="chart-total">0 fitur</span></div>
+            <canvas id="chart" aria-label="Grafik jumlah fitur per layer"></canvas>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="card table-card" id="data-panel">
+      <div class="panel-head">
+        <div><div class="panel-title">Tabel Atribut</div><div class="panel-sub" id="table-subtitle">Data fitur dari layer vektor QGIS</div></div>
+        <div class="table-tools">
+          <input class="search" id="table-search" type="search" placeholder="Cari atribut…">
+          <button class="btn" id="export-excel">⇩ Export Excel</button>
+          <button class="btn" id="export-pdf">⇩ Export PDF</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table><thead id="table-head"><tr><th>Informasi</th></tr></thead><tbody id="table-body"><tr><td class="empty">Data akan tampil setelah layer dimuat.</td></tr></tbody></table>
+      </div>
+    </section>
+    <div class="footer">RML JOBSITE GIS DASHBOARD · OpenLayers / QGIS2Web</div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- Urutan script inti QGIS2Web dipertahankan seperti file sumber. -->
+<script src="resources/qgis2web_expressions.js"></script>
+<script src="./resources/functions.js"></script>
+<script src="./resources/ol.js"></script>
+<script src="./resources/ol-layerswitcher.js"></script>
+<script src="resources/photon-geocoder-autocomplete.min.js"></script>
+<script src="resources/olms.js"></script>
+<script src="layers/Jobsite_RML_1.js"></script>
+<script src="styles/Jobsite_RML_1_style.js"></script>
+<script src="./layers/layers.js" type="text/javascript"></script>
+<script src="./resources/Autolinker.min.js"></script>
+<script src="./resources/qgis2web.js"></script>
+
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  let vectorLayers = [];
+  let allRows = [];
+  let tableFields = [];
+  let chartData = [];
+  let mapInstance = null;
+
+  function notify(message) {
+    const el = $("toast"); el.textContent = message; el.classList.add("show");
+    clearTimeout(notify.timer); notify.timer = setTimeout(() => el.classList.remove("show"), 2800);
+  }
+  function getMap() {
+    if (window.map && typeof window.map.getLayers === "function") return window.map;
+    if (window.olMap && typeof window.olMap.getLayers === "function") return window.olMap;
+    return null;
+  }
+  function getLayersFromMap(m) {
+    if (!m || !m.getLayers) return [];
+    const result = [];
+    function walk(collection) {
+      if (!collection || !collection.forEach) return;
+      collection.forEach(layer => {
+        if (layer && layer.getLayers && typeof layer.getLayers === "function") {
+          walk(layer.getLayers());
+        } else if (layer && layer.getSource && layer.getVisible) {
+          const source = layer.getSource();
+          if (source && typeof source.getFeatures === "function") result.push(layer);
+        }
+      });
+    }
+    walk(m.getLayers());
+    return result;
+  }
+  function layerName(layer, index) {
+    const p = layer.get && layer.get("name");
+    return p || (layer.get && layer.get("title")) || layer.get && layer.get("id") || ("Layer " + (index + 1));
+  }
+  function readLayerFeatures(layer, index) {
+    const source = layer.getSource();
+    const features = source && source.getFeatures ? source.getFeatures() : [];
+    return features.map((feature, featureIndex) => {
+      const props = feature.getProperties ? feature.getProperties() : {};
+      const clean = {};
+      Object.keys(props).forEach(key => {
+        if (key !== "geometry" && typeof props[key] !== "function") {
+          const value = props[key];
+          clean[key] = value == null ? "" : (typeof value === "object" ? JSON.stringify(value) : String(value));
+        }
+      });
+      return { "__layer": layerName(layer, index), "__feature": featureIndex + 1, ...clean };
+    });
+  }
+  function updateKPIs() {
+    const totalFeatures = allRows.length;
+    const active = vectorLayers.filter(l => l.getVisible()).length;
+    $("kpi-features").textContent = totalFeatures.toLocaleString("id-ID");
+    $("kpi-layers").textContent = active.toLocaleString("id-ID");
+    $("kpi-total-layers").textContent = vectorLayers.length.toLocaleString("id-ID");
+    $("kpi-fields").textContent = tableFields.length.toLocaleString("id-ID");
+    $("chart-total").textContent = totalFeatures.toLocaleString("id-ID") + " fitur";
+  }
+  function renderLayerControls() {
+    const container = $("layer-list"); container.innerHTML = "";
+    if (!vectorLayers.length) { container.innerHTML = '<div class="empty">Layer vektor tidak ditemukan.</div>'; return; }
+    vectorLayers.forEach((layer, i) => {
+      const row = document.createElement("label"); row.className = "layer-row";
+      const check = document.createElement("input"); check.type = "checkbox"; check.checked = layer.getVisible();
+      check.addEventListener("change", () => { layer.setVisible(check.checked); updateKPIs(); });
+      const name = document.createElement("span"); name.className = "layer-name"; name.textContent = layerName(layer, i);
+      const count = document.createElement("span"); count.className = "layer-count";
+      const source = layer.getSource(); count.textContent = source && source.getFeatures ? source.getFeatures().length + " fitur" : "";
+      row.append(check, name, count); container.appendChild(row);
+    });
+  }
+  function drawChart() {
+    const canvas = $("chart"), rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+    const w = Math.max(220, rect.width), h = 150;
+    canvas.width = w * ratio; canvas.height = h * ratio;
+    const ctx = canvas.getContext("2d"); ctx.scale(ratio, ratio); ctx.clearRect(0,0,w,h);
+    if (!chartData.length) {
+      ctx.fillStyle = "#91a2b9"; ctx.font = "11px sans-serif"; ctx.fillText("Belum ada data layer", 8, 72); return;
+    }
+    const max = Math.max(1, ...chartData.map(d => d.count));
+    const left = 8, right = 8, top = 12, bottom = 25, plotH = h-top-bottom;
+    const slot = (w-left-right)/chartData.length, barW = Math.max(8, Math.min(34, slot*.52));
+    chartData.forEach((d,i) => {
+      const bh = d.count/max*(plotH-8), x = left+i*slot+(slot-barW)/2, y = top+plotH-bh;
+      const grad = ctx.createLinearGradient(0,y,0,y+bh); grad.addColorStop(0,"#48e39a"); grad.addColorStop(1,"#16865b");
+      ctx.fillStyle = grad; ctx.beginPath();
+      const r = Math.min(5,barW/2); ctx.roundRect ? ctx.roundRect(x,y,barW,bh,[r,r,0,0]) : ctx.rect(x,y,barW,bh); ctx.fill();
+      ctx.fillStyle = "#dce8f5"; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(String(d.count), x+barW/2, Math.max(9,y-4));
+      ctx.fillStyle = "#91a2b9"; ctx.font = "9px sans-serif";
+      const label = d.name.length > 12 ? d.name.slice(0,11)+"…" : d.name;
+      ctx.fillText(label, x+barW/2, h-8);
+    });
+  }
+  function renderTable(rows) {
+    const head = $("table-head"), body = $("table-body");
+    head.innerHTML = ""; body.innerHTML = "";
+    if (!tableFields.length || !rows.length) {
+      body.innerHTML = '<tr><td class="empty" colspan="8">Tidak ada data yang cocok atau layer belum memiliki fitur.</td></tr>';
+      return;
+    }
+    const trh = document.createElement("tr");
+    tableFields.forEach(field => { const th = document.createElement("th"); th.textContent = field; trh.appendChild(th); });
+    head.appendChild(trh);
+    const fragment = document.createDocumentFragment();
+    rows.slice(0, 500).forEach(row => {
+      const tr = document.createElement("tr");
+      tableFields.forEach(field => { const td = document.createElement("td"); td.textContent = row[field] == null ? "" : row[field]; tr.appendChild(td); });
+      fragment.appendChild(tr);
+    });
+    body.appendChild(fragment);
+    $("table-subtitle").textContent = rows.length.toLocaleString("id-ID") + " baris · menampilkan maksimal 500 baris";
+  }
+  function refreshData() {
+    mapInstance = getMap();
+    if (!mapInstance) {
+      $("connection-label").textContent = "PETA BELUM TERDETEKSI";
+      $("map-status").textContent = "Periksa file QGIS2Web";
+      return false;
+    }
+    vectorLayers = getLayersFromMap(mapInstance);
+    allRows = []; chartData = [];
+    vectorLayers.forEach((layer,i) => {
+      const rows = readLayerFeatures(layer,i);
+      allRows = allRows.concat(rows);
+      chartData.push({name:layerName(layer,i),count:rows.length});
+    });
+    const fields = new Set(["__layer","__feature"]);
+    allRows.forEach(row => Object.keys(row).forEach(k => fields.add(k)));
+    tableFields = Array.from(fields);
+    renderLayerControls(); updateKPIs(); drawChart(); renderTable(allRows);
+    $("connection-label").textContent = "PETA TERHUBUNG";
+    $("map-status").textContent = vectorLayers.length + " layer terdeteksi";
+    return true;
+  }
+  function exportExcel() {
+    if (!allRows.length) { notify("Belum ada data untuk diekspor."); return; }
+    if (window.XLSX) {
+      const ws = XLSX.utils.json_to_sheet(allRows);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Atribut Jobsite");
+      XLSX.writeFile(wb,"RML_Jobsite_Data.xlsx");
+      notify("File Excel berhasil disiapkan.");
+    } else {
+      const csv = [tableFields].concat(allRows.map(r => tableFields.map(f => r[f] ?? "")))
+        .map(row => row.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(",")).join("\r\n");
+      downloadBlob("\uFEFF"+csv,"RML_Jobsite_Data.csv","text/csv;charset=utf-8;");
+      notify("Library Excel offline: data diekspor sebagai CSV.");
+    }
+  }
+  function downloadBlob(content, name, type) {
+    const blob = new Blob([content],{type}); const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
+  }
+  function exportPDF() {
+    if (!allRows.length) { notify("Belum ada data untuk diekspor."); return; }
+    if (window.jspdf && window.jspdf.jsPDF) {
+      const doc = new window.jspdf.jsPDF({orientation:"landscape",unit:"pt",format:"a4"});
+      doc.setFontSize(15); doc.text("RML Jobsite - Data Atribut",40,35);
+      doc.setFontSize(9); doc.text("Diekspor: "+new Date().toLocaleString("id-ID"),40,51);
+      if (typeof doc.autoTable === "function") {
+        doc.autoTable({head:[tableFields],body:allRows.map(r=>tableFields.map(f=>r[f] ?? "")),
+          startY:65,styles:{fontSize:7,cellPadding:3,overflow:"linebreak"},headStyles:{fillColor:[25,55,72]}});
+        doc.save("RML_Jobsite_Data.pdf"); notify("PDF berhasil disiapkan.");
+      } else { window.print(); }
+    } else {
+      notify("Library PDF offline: gunakan dialog cetak browser → Save as PDF.");
+      window.print();
+    }
+  }
+
+  $("table-search").addEventListener("input", e => {
+    const q = e.target.value.toLocaleLowerCase("id-ID");
+    renderTable(!q ? allRows : allRows.filter(row => tableFields.some(f => String(row[f] ?? "").toLocaleLowerCase("id-ID").includes(q))));
+  });
+  $("refresh").addEventListener("click", () => { if (refreshData()) notify("Data peta diperbarui."); });
+  $("export-excel").addEventListener("click", exportExcel);
+  $("export-pdf").addEventListener("click", exportPDF);
+  $("fit-map").addEventListener("click", () => {
+    const m = getMap(); if (!m) return notify("Peta belum siap.");
+    const extents = [];
+    getLayersFromMap(m).forEach(l => { const s=l.getSource(); if(s && s.getExtent) { const e=s.getExtent(); if(e && e.every(Number.isFinite)) extents.push(e); } });
+    if (extents.length && window.ol && ol.extent) {
+      const extent = extents.reduce((a,e)=>ol.extent.extend(a,e),extents[0].slice());
+      m.getView().fit(extent,{padding:[35,35,35,35],duration:500,maxZoom:18});
+    } else notify("Extent layer belum tersedia.");
+  });
+  $("fullscreen").addEventListener("click", () => {
+    const el=$("map-panel");
+    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen();
+    else if (document.exitFullscreen) document.exitFullscreen();
+  });
+  document.querySelectorAll(".nav a").forEach(a => a.addEventListener("click", () => {
+    document.querySelectorAll(".nav a").forEach(n=>n.classList.remove("active")); a.classList.add("active");
+  }));
+
+  // qgis2web membangun map setelah semua script dimuat. Coba beberapa kali untuk
+  // mengakomodasi variasi waktu inisialisasi dan nama variabel global hasil ekspor.
+  let attempts = 0;
+  const boot = setInterval(() => {
+    attempts++;
+    if (refreshData()) { clearInterval(boot); }
+    else if (attempts >= 30) {
+      clearInterval(boot);
+      $("layer-list").innerHTML = '<div class="empty">Map belum terdeteksi. Pastikan file layers/layers.js dan resources QGIS2Web tersedia.</div>';
+      notify("Peta belum berhasil dimuat. Cek struktur folder proyek.");
+    }
+  }, 500);
+  window.addEventListener("resize", drawChart);
+  document.addEventListener("fullscreenchange", () => setTimeout(()=>{ if(mapInstance) mapInstance.updateSize(); drawChart(); },150));
+})();
+</script>
+</body>
+</html>
